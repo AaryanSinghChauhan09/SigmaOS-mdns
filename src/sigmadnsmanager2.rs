@@ -3,7 +3,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 /// DNS manager for DNS configuration and management
-/// Inspired by Linux DNS tools (systemd-resolved, dnsmasq, bind)
+/// SigmaOS-native component
 #[derive(Debug, Clone)]
 pub struct SigmaDNSManager2 {
     zones: Vec<DNSManager2Zone>,

@@ -1,20 +1,31 @@
-//! SigmaOS-mdns — CLI over the persistent mdns-item store.
+//! SigmaOS-mdns — mDNS service discovery via avahi.
 //!
 //! Commands:
-//!   mdns-item add <id> <name> [kind] [detail]
-//!   mdns-item list
-//!   event add <id> <subject> [detail] [timestamp]
-//!   event list
-//!   stats
+//!   browse TYPE [TYPE...]     Browse service types (default common set)
+//!   all                       Browse common service types
+//!   resolve NAME              Resolve hostname → addresses
+//!   resolve -a ADDRESS        Reverse-resolve address → hostnames
+//!   publish NAME TYPE PORT    Advertise a service (avahi-publish)
 //!
-//! Store location: `--store PATH`, `$SIGMAOS_MDNS_STORE`, else
-//! `$XDG_STATE_HOME/sigmaos/mdns.db`.
+//! Env: SIGMAOS_AVAHI_BROWSE, SIGMAOS_AVAHI_RESOLVE, SIGMAOS_AVAHI_PUBLISH,
+//! SIGMAOS_MDNS_BROWSE_SECS.
 
-use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use mdns::{Event, Mdns, MdnsItem};
+use mdns::{validate_service_type, Mdns};
+
+const COMMON_TYPES: &[&str] = &[
+    "_http._tcp",
+    "_https._tcp",
+    "_ssh._tcp",
+    "_smb._tcp",
+    "_ipp._tcp",
+    "_printer._tcp",
+    "_googlecast._tcp",
+    "_spotify-connect._tcp",
+    "_rdp._tcp",
+    "_afpovertcp._tcp",
+];
 
 fn fail(msg: impl std::fmt::Display) -> ExitCode {
     eprintln!("sigmaos-mdns: {msg}");
@@ -23,142 +34,107 @@ fn fail(msg: impl std::fmt::Display) -> ExitCode {
 
 fn usage() -> ! {
     eprintln!(
-        "usage: sigmaos-mdns [--store PATH] <command>\n\
+        "usage: sigmaos-mdns <command>\n\
          \n\
          commands:\n\
-         \x20 mdns-item add <id> <name> [kind] [detail]\n\
-         \x20 mdns-item list\n\
-         \x20 event add <id> <subject> [detail] [timestamp]\n\
-         \x20 event list\n\
-         \x20 stats"
+         \x20 browse TYPE [TYPE...]\n\
+         \x20 all\n\
+         \x20 resolve NAME\n\
+         \x20 resolve -a ADDRESS\n\
+         \x20 publish NAME TYPE PORT"
     );
     std::process::exit(2);
 }
 
-fn store_path(args: &[String]) -> Result<(PathBuf, Vec<String>), ExitCode> {
-    let mut path = std::env::var("SIGMAOS_MDNS_STORE")
-        .map(PathBuf::from)
-        .ok()
-        .or_else(|| {
-            std::env::var("XDG_STATE_HOME")
-                .ok()
-                .map(|d| PathBuf::from(d).join("sigmaos/mdns.db"))
-        })
-        .or_else(|| {
-            std::env::var("HOME")
-                .ok()
-                .map(|h| PathBuf::from(h).join(".local/state/sigmaos/mdns.db"))
-        })
-        .unwrap_or_else(|| PathBuf::from("mdns.db"));
-    let mut rest = Vec::new();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        if a == "--store" {
-            match it.next() {
-                Some(p) => path = PathBuf::from(p),
-                None => return Err(fail("--store requires a path")),
+fn print_services(svcs: &[mdns::MdnsService]) {
+    for s in svcs {
+        println!(
+            "{} {} {} {}{}",
+            s.service_type,
+            s.name,
+            s.host,
+            s.address,
+            if s.port > 0 {
+                format!(":{}", s.port)
+            } else {
+                String::new()
             }
-        } else {
-            rest.push(a.clone());
-        }
+        );
     }
-    Ok((path, rest))
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--help" || a == "-h") {
+    if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
         usage();
     }
-    let (path, rest) = match store_path(&args) {
-        Ok(v) => v,
-        Err(code) => return code,
-    };
-    let mut store = match Mdns::load_from(&path) {
-        Ok(s) => s,
-        Err(e) => return fail(format!("cannot load {}: {e}", path.display())),
-    };
-    let (cmd, rest) = match rest.split_first() {
-        Some((c, sub)) => (c.as_str(), sub),
-        None => usage(),
-    };
-
-    let mut dirty = false;
-    match cmd {
-        "mdns-item" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, name) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(n)) => (i.clone(), n.clone()),
-                    _ => usage(),
-                };
-                let kind = rest.get(3).cloned().unwrap_or_else(|| "default".into());
-                let detail = rest.get(4).cloned().unwrap_or_default();
-                match store.add_mdns_item(MdnsItem {
-                    id,
-                    name,
-                    kind,
-                    detail,
-                }) {
-                    Ok(()) => dirty = true,
+    let m = Mdns::new();
+    match args[0].as_str() {
+        "browse" => {
+            if args.len() < 2 {
+                usage();
+            }
+            let mut all = Vec::new();
+            for t in &args[1..] {
+                if !validate_service_type(t) {
+                    return fail(format_args!("invalid service type {t:?}"));
+                }
+                match m.browse(t) {
+                    Ok(mut svcs) => all.append(&mut svcs),
                     Err(e) => return fail(e),
                 }
             }
-            Some("list") => {
-                for it in store.mdns_items() {
-                    println!("{}\t{}\t{}\t{}", it.id, it.name, it.kind, it.detail);
-                }
+            print_services(&all);
+            ExitCode::SUCCESS
+        }
+        "all" => match m.browse_all(COMMON_TYPES) {
+            Ok(svcs) => {
+                print_services(&svcs);
+                ExitCode::SUCCESS
             }
-            _ => usage(),
+            Err(e) => fail(e),
         },
-        "event" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, subject) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(s)) => (i.clone(), s.clone()),
-                    _ => usage(),
-                };
-                let detail = rest.get(3).cloned().unwrap_or_default();
-                let timestamp = match rest.get(4) {
-                    Some(t) => match t.parse::<u64>() {
-                        Ok(v) => v,
-                        Err(_) => return fail(format!("invalid timestamp: {t}")),
-                    },
-                    None => now(),
-                };
-                match store.add_event(Event {
-                    id,
-                    subject,
-                    detail,
-                    timestamp,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+        "resolve" => {
+            let Some(target) = args.get(1) else { usage() };
+            if target == "-a" {
+                let Some(addr) = args.get(2) else { usage() };
+                match m.resolve_address(addr) {
+                    Ok(names) => {
+                        for n in names {
+                            println!("{n}");
+                        }
+                        ExitCode::SUCCESS
+                    }
+                    Err(e) => fail(e),
+                }
+            } else {
+                match m.resolve_name(target) {
+                    Ok(addrs) => {
+                        for a in addrs {
+                            println!("{a}");
+                        }
+                        ExitCode::SUCCESS
+                    }
+                    Err(e) => fail(e),
                 }
             }
-            Some("list") => {
-                for e in store.events() {
-                    println!("{}\t{}\t{}\t{}", e.id, e.subject, e.timestamp, e.detail);
+        }
+        "publish" => {
+            let (Some(name), Some(ty), Some(port)) = (args.get(1), args.get(2), args.get(3)) else {
+                usage()
+            };
+            let port: u16 = match port.parse() {
+                Ok(p) => p,
+                Err(_) => return fail(format_args!("invalid port {port:?}")),
+            };
+            match m.publish(name, ty, port) {
+                Ok(()) => {
+                    println!("publishing {name} {ty} :{port}");
+                    ExitCode::SUCCESS
                 }
+                Err(e) => fail(e),
             }
-            _ => usage(),
-        },
-        "stats" => {
-            println!("mdns-items: {}", store.mdns_item_count());
-            println!("events: {}", store.event_count());
         }
         _ => usage(),
     }
-
-    if dirty {
-        if let Err(e) = store.save_to(&path) {
-            return fail(format!("cannot save {}: {e}", path.display()));
-        }
-    }
-    ExitCode::SUCCESS
 }

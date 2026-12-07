@@ -281,7 +281,10 @@ pub fn parse_browse(out: &str) -> Result<Vec<MdnsService>, MdnsError> {
                     .and_then(|s| s.parse().ok())
                     .unwrap_or(0);
                 // Scan the tail after the port number for key=value.
-                let tail = after.splitn(2, char::is_whitespace).nth(1).unwrap_or("");
+                let tail = after
+                    .split_once(char::is_whitespace)
+                    .map(|x| x.1)
+                    .unwrap_or("");
                 for tok in tail.split_whitespace() {
                     if let Some((k, v)) = tok.split_once('=') {
                         match k {

@@ -361,18 +361,15 @@ fn rfind_port_field(s: &str) -> Option<(&str, &str)> {
     let mut i = 0usize;
     while i + 5 < bytes.len() {
         if bytes[i..].starts_with(b" port") {
-            // must be preceded by whitespace/start and followed by space+digit
-            let prev_ok = i == 0 || bytes[i - 1].is_ascii_whitespace();
+            // " port" already begins with a space (word boundary on the
+            // left); require a digit right after optional whitespace.
             let rest = &s[i + 5..];
             let rest_trim = rest.trim_start();
-            let digits_start = s.len() - rest_trim.len();
-            if prev_ok
-                && digits_start > i + 5
-                && rest_trim
-                    .chars()
-                    .next()
-                    .map(|c| c.is_ascii_digit())
-                    .unwrap_or(false)
+            if rest_trim
+                .chars()
+                .next()
+                .map(|c| c.is_ascii_digit())
+                .unwrap_or(false)
             {
                 found = Some((&s[..i], rest_trim));
             }

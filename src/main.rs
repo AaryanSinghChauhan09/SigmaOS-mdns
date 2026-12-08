@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-mdns — mDNS service discovery via avahi.
 //!
 //! Commands:

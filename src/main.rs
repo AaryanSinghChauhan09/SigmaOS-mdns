@@ -33,18 +33,23 @@ fn fail(msg: impl std::fmt::Display) -> ExitCode {
     ExitCode::FAILURE
 }
 
-fn usage() -> ! {
-    eprintln!(
-        "usage: sigmaos-mdns <command>\n\
+const USAGE: &str = "usage: sigmaos-mdns <command>\n\
          \n\
          commands:\n\
          \x20 browse TYPE [TYPE...]\n\
          \x20 all\n\
          \x20 resolve NAME\n\
          \x20 resolve -a ADDRESS\n\
-         \x20 publish NAME TYPE PORT"
-    );
+         \x20 publish NAME TYPE PORT";
+
+fn usage() -> ! {
+    eprintln!("{USAGE}");
     std::process::exit(2);
+}
+
+fn help() -> ! {
+    println!("{USAGE}");
+    std::process::exit(0);
 }
 
 fn print_services(svcs: &[mdns::MdnsService]) {
@@ -67,7 +72,7 @@ fn print_services(svcs: &[mdns::MdnsService]) {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
-        usage();
+        help();
     }
     let m = Mdns::new();
     match args[0].as_str() {

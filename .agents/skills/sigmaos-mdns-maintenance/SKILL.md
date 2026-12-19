@@ -1,6 +1,6 @@
 ---
 name: sigmaos-mdns-maintenance
-description: Maintain SigmaOS-mdns (system): mDNS
+description: "Maintain SigmaOS-mdns (system): mDNS"
 ---
 
 # SigmaOS-mdns Maintenance & Parity Skill

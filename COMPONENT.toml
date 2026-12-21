@@ -3,7 +3,7 @@ name = "SigmaOS-mdns"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "SigmaOS-mdns — Networking component for SigmaOS."
+description = "real mDNS/Avahi service discovery"
 upstream = []
 
 [contract]

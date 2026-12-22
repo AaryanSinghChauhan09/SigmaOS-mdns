@@ -1,6 +1,6 @@
 # SigmaOS-mdns
 
-- **Description:** SigmaOS-mdns — Networking component for SigmaOS.
+- **Description:** real mDNS/Avahi service discovery
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 3 source file(s), ~907 non-empty LOC
 - **Tests:** `tests/` present

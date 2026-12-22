@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** mDNS
+- **Description:** real mDNS/Avahi service discovery
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-mdns` · Version `0.1.0` · Kind `networking` · Category `Networking`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No

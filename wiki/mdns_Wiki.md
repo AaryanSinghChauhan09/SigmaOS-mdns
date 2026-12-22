@@ -4,7 +4,7 @@ mDNS
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `sigmaos-mdns`
 - **Maturity:** Implemented
 - **Language:** rust
 
